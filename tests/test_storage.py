@@ -75,11 +75,12 @@ check("a folder set in .env is left to .env", out.stdout.startswith("env |") and
 vercel_tmp = base / "vercel-tmp"
 vercel_tmp.mkdir()
 vercel_env = {**env, "VERCEL": "1", "PEAKCUT_DATA": "", "TMPDIR": str(vercel_tmp),
-              "TEMP": str(vercel_tmp), "TMP": str(vercel_tmp)}
-out = subprocess.run([sys.executable, "-c", "from studio import config; print(config.DATA_FROM); print(config.DATA_DIR)"],
+              "TEMP": str(vercel_tmp), "TMP": str(vercel_tmp), "PEAKCUT_PUBLIC_URL": "",
+              "VERCEL_PROJECT_PRODUCTION_URL": "cutroai.vercel.app", "VERCEL_URL": "cutro-ai-preview.vercel.app"}
+out = subprocess.run([sys.executable, "-c", "from studio import config; print(config.DATA_FROM); print(config.DATA_DIR); print(config.PUBLIC_URL)"],
                      capture_output=True, text=True, env=vercel_env, encoding="utf-8", errors="replace")
 check("Vercel uses writable temporary storage instead of the read-only app folder",
-      out.stdout.splitlines(), ["env", str(vercel_tmp / "cutro-ai")])
+      out.stdout.splitlines(), ["env", str(vercel_tmp / "cutro-ai"), "https://cutroai.vercel.app"])
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 import shutil; shutil.rmtree(base, ignore_errors=True)

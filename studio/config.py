@@ -169,7 +169,19 @@ def user_dir(uid: str) -> Path:
 # ---------------------------------------------------------------- the site
 HOST = env("PEAKCUT_HOST", "127.0.0.1")
 PORT = int(env("PEAKCUT_PORT") or "8765")
-PUBLIC_URL = (env("PEAKCUT_PUBLIC_URL") or f"http://127.0.0.1:{PORT}").rstrip("/")   # e.g. https://peakcut.com
+
+
+def _public_url() -> str:
+    if env("PEAKCUT_PUBLIC_URL"):
+        return env("PEAKCUT_PUBLIC_URL").rstrip("/")
+    if env("VERCEL") == "1":
+        host = env("VERCEL_PROJECT_PRODUCTION_URL") or env("VERCEL_URL")
+        if host:
+            return (host if host.startswith(("http://", "https://")) else f"https://{host}").rstrip("/")
+    return f"http://127.0.0.1:{PORT}"
+
+
+PUBLIC_URL = _public_url()   # e.g. https://peakcut.com
 HTTPS = PUBLIC_URL.startswith("https://")
 SESSION_DAYS = int(env("PEAKCUT_SESSION_DAYS", "30"))
 # Accounts are off by default: CutRo AI opens straight into the dashboard, with no sign-in, which is what you want
