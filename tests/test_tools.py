@@ -1,6 +1,6 @@
 """The errors people hit on a fresh install: ffmpeg not found ("[WinError 2]"), the speech model not downloaded,
 and an AI model name the service does not know. Runs against the code directly; nothing is downloaded."""
-import io, os, shutil, sys, tarfile, tempfile
+import io, os, shutil, sys, tarfile, tempfile, types
 from pathlib import Path
 os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-tools-"); os.environ["DATABASE_URL"] = ""
 os.environ.pop("PEAKCUT_MODELS", None)          # this test makes and removes a model: only ever inside its own folder
@@ -32,6 +32,28 @@ os.environ["PATH"] = real_path
 os.environ["PEAKCUT_FFMPEG_DIR"] = hidden
 tools._places = real_places
 check("PEAKCUT_FFMPEG_DIR is looked in first", tools._places()[0], Path(hidden))
+tools.setup()
+
+# ---- Vercel's function bundle supplies its own Linux ffmpeg and ffprobe
+bundled = types.ModuleType("ffprobe_binaries")
+bundled.get_ffmpeg_path = lambda: str(Path(hidden) / ("ffmpeg" + exe))
+bundled.get_ffprobe_path = lambda: str(Path(hidden) / ("ffprobe" + exe))
+previous_bundle = sys.modules.get("ffprobe_binaries")
+sys.modules["ffprobe_binaries"] = bundled
+os.environ.pop("PEAKCUT_FFMPEG_DIR", None)
+os.environ["VERCEL"] = "1"
+os.environ["PATH"] = tempfile.mkdtemp(prefix="pc-empty-vercel-")
+check("Vercel finds its bundled ffmpeg and ffprobe",
+      (tools.setup(), os.path.normcase(shutil.which("ffmpeg")), os.path.normcase(shutil.which("ffprobe"))),
+      ([], os.path.normcase(str(Path(hidden) / ("ffmpeg" + exe))),
+       os.path.normcase(str(Path(hidden) / ("ffprobe" + exe)))))
+os.environ.pop("VERCEL", None)
+os.environ["PATH"] = real_path
+if previous_bundle is None:
+    sys.modules.pop("ffprobe_binaries", None)
+else:
+    sys.modules["ffprobe_binaries"] = previous_bundle
+os.environ["PEAKCUT_FFMPEG_DIR"] = hidden
 tools.setup()
 
 # ---- the speech model

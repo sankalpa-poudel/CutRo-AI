@@ -1,9 +1,9 @@
 """The two programs CutRo AI runs to work on video: ffmpeg and ffprobe.
 
-They are not part of CutRo AI and have to be on the computer. On Windows a missing one shows up as the bare
-"[WinError 2] The system cannot find the file specified", which tells nobody what to do. So CutRo AI looks for them
-itself (also in the places installers put them before Windows has told running programs), uses them from there,
-and when they really are missing says so in plain words, before any video is started."""
+They are normally provided by the computer. Vercel has no system package manager at runtime, so its deployment
+bundles static copies. On Windows a missing one shows up as the bare "[WinError 2] The system cannot find the
+file specified", which tells nobody what to do. CutRo AI looks for them itself (also in the places installers put
+them before Windows has told running programs), and says plainly when they really are missing."""
 import os
 import shutil
 import sys
@@ -23,6 +23,9 @@ def _places() -> list:
     root = Path(__file__).resolve().parent.parent
     out = [root / "ffmpeg" / "bin", root / "bin", root]
     env = os.environ.get
+    if env("VERCEL") == "1":
+        from ffprobe_binaries import get_ffmpeg_path, get_ffprobe_path
+        out[:0] = [Path(get_ffmpeg_path()).parent, Path(get_ffprobe_path()).parent]
     if env("PEAKCUT_FFMPEG_DIR"):                    # the folder that holds ffmpeg, if it lives somewhere unusual
         out.insert(0, Path(env("PEAKCUT_FFMPEG_DIR")))
     if sys.platform == "win32":

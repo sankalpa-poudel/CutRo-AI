@@ -4,8 +4,9 @@ CutRo AI runs as three containers on one Linux server: the app, PostgreSQL, and 
 
 Vercel's function filesystem is read-only. CutRo AI uses its temporary folder there to avoid a startup crash, but
 that folder is not persistent: databases, videos and clips can disappear between function runs, and background
-processing is not reliable on serverless functions. The public URL uses Vercel's production domain by default;
-set `PEAKCUT_PUBLIC_URL` to override it. Use the Docker setup below for the complete app.
+processing is not reliable on serverless functions. Its bundle includes ffmpeg and ffprobe, but video processing is
+still subject to function time and temporary-storage limits. The public URL uses Vercel's production domain by
+default; set `PEAKCUT_PUBLIC_URL` to override it. Use the Docker setup below for the complete app.
 
 ## What you need
 
