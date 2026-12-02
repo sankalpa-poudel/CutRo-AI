@@ -48,6 +48,7 @@ check("Vercel finds its bundled ffmpeg and ffprobe",
       ([], os.path.normcase(str(Path(hidden) / ("ffmpeg" + exe))),
        os.path.normcase(str(Path(hidden) / ("ffprobe" + exe)))))
 real_import = builtins.__import__
+tools._ffprobe_binaries = None
 def no_bundle(name, *args, **kwargs):
     if name == "ffprobe_binaries":
         raise ModuleNotFoundError("No module named 'ffprobe_binaries'", name=name)
@@ -58,6 +59,7 @@ try:
     check("a missing Vercel bundle is reported without crashing app startup", "ffprobe_binaries" in tools._bundle_error)
 finally:
     builtins.__import__ = real_import
+    tools._ffprobe_binaries = bundled
 os.environ.pop("VERCEL", None)
 os.environ["PATH"] = real_path
 if previous_bundle is None:
