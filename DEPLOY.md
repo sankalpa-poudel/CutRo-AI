@@ -2,6 +2,10 @@
 
 CutRo AI runs as three containers on one Linux server: the app, PostgreSQL, and Caddy (which handles HTTPS).
 
+Vercel's function filesystem is read-only. CutRo AI uses its temporary folder there to avoid a startup crash, but
+that folder is not persistent: databases, videos and clips can disappear between function runs, and background
+processing is not reliable on serverless functions. Use the Docker setup below for the complete app.
+
 ## What you need
 
 - A Linux server with Docker. Clipping is CPU work: plan on **8+ CPU cores, 16 GB RAM and 200+ GB of disk** if

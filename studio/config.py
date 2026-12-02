@@ -3,6 +3,7 @@ on a laptop and on a server. Nothing here is specific to one machine."""
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -97,6 +98,8 @@ def _move_folder(old: Path, new: Path) -> bool:
 def _data_folder():
     if env("PEAKCUT_DATA"):
         return Path(env("PEAKCUT_DATA")), "env"
+    if env("VERCEL") == "1":
+        return Path(tempfile.gettempdir()) / "cutro-ai", "env"
     try:
         chosen = json.loads(STORAGE_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
