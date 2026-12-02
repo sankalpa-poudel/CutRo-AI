@@ -1,6 +1,6 @@
 """The errors people hit on a fresh install: ffmpeg not found ("[WinError 2]"), the speech model not downloaded,
 and an AI model name the service does not know. Runs against the code directly; nothing is downloaded."""
-import io, os, shutil, sys, tarfile, tempfile, types
+import builtins, io, os, shutil, sys, tarfile, tempfile, types
 from pathlib import Path
 os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-tools-"); os.environ["DATABASE_URL"] = ""
 os.environ.pop("PEAKCUT_MODELS", None)          # this test makes and removes a model: only ever inside its own folder
@@ -47,6 +47,17 @@ check("Vercel finds its bundled ffmpeg and ffprobe",
       (tools.setup(), os.path.normcase(shutil.which("ffmpeg")), os.path.normcase(shutil.which("ffprobe"))),
       ([], os.path.normcase(str(Path(hidden) / ("ffmpeg" + exe))),
        os.path.normcase(str(Path(hidden) / ("ffprobe" + exe)))))
+real_import = builtins.__import__
+def no_bundle(name, *args, **kwargs):
+    if name == "ffprobe_binaries":
+        raise ModuleNotFoundError("No module named 'ffprobe_binaries'", name=name)
+    return real_import(name, *args, **kwargs)
+builtins.__import__ = no_bundle
+try:
+    tools._places()
+    check("a missing Vercel bundle is reported without crashing app startup", "ffprobe_binaries" in tools._bundle_error)
+finally:
+    builtins.__import__ = real_import
 os.environ.pop("VERCEL", None)
 os.environ["PATH"] = real_path
 if previous_bundle is None:

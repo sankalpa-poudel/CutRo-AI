@@ -78,14 +78,34 @@ def _from_dashboard() -> dict:
     return _saved["data"]
 
 
+def _provider_configs(data: dict) -> dict:
+    saved = data.get("providers")
+    profiles = {str(k): dict(v) for k, v in saved.items() if isinstance(v, dict)} if isinstance(saved, dict) else {}
+    active = ALIASES.get(str(data.get("provider") or "").strip().lower(), str(data.get("provider") or "").strip().lower())
+    if active and active not in profiles:
+        profiles[active] = {
+            "models": data.get("models", []),
+            "base_url": data.get("base_url", ""),
+            "key": data.get("key", config.ai_key()),
+        }
+    return profiles
+
+
 def current() -> dict:
     """Provider, models, address and key: what the dashboard saved, or else what .env says."""
     d = _from_dashboard()
     p = str(d.get("provider") or config.AI_PROVIDER or "").strip().lower()
+    p = ALIASES.get(p, p)
+    profile = _provider_configs(d).get(p, {})
+    if d.get("provider"):
+        return {"provider": p,
+                "models": list(profile.get("models") or []),
+                "base_url": str(profile.get("base_url") or "").rstrip("/"),
+                "key": str(profile.get("key", config.ai_key()))}
     return {"provider": ALIASES.get(p, p),
-            "models": list(d["models"]) if d.get("provider") else list(config.AI_MODELS),
-            "base_url": (str(d.get("base_url") or "") if d.get("provider") else config.AI_BASE_URL).rstrip("/"),
-            "key": str(d["key"]) if d.get("provider") and "key" in d else config.ai_key()}
+            "models": list(config.AI_MODELS),
+            "base_url": config.AI_BASE_URL,
+            "key": config.ai_key()}
 
 
 def provider() -> str:
@@ -118,9 +138,16 @@ def public() -> dict:
     """What the settings page may see. The key itself never leaves the server: only whether there is one, and
     its last four characters so the owner can tell which key it is."""
     c = current()
+    saved = _provider_configs(_from_dashboard())
     return {"provider": c["provider"], "models": c["models"], "base_url": c["base_url"], "has_key": bool(c["key"]),
             "key_hint": c["key"][-4:] if len(c["key"]) >= 12 else "", "ready": ready(), "label": label(),
             "saved_here": bool(_from_dashboard().get("provider")),
+            "saved_providers": {
+                p: {"models": list(profile.get("models") or []), "base_url": str(profile.get("base_url") or ""),
+                    "has_key": bool(profile.get("key")), "key_hint": str(profile.get("key") or "")[-4:]
+                    if len(str(profile.get("key") or "")) >= 12 else ""}
+                for p, profile in saved.items()
+            },
             "providers": [{"id": k, "label": v[0], "address": v[1], "needs_key": k not in NO_KEY, "key_url": v[3], "example": v[4]}
                           for k, v in PROVIDERS.items()]}
 
@@ -143,14 +170,17 @@ def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
         raise ValueError("The address has to start with http:// or https://")
     if p == "custom" and not address:
         raise ValueError("A custom service needs its address, for example http://127.0.0.1:1234/v1")
-    old = current()
-    k = old["key"] if new_key is None and old["provider"] == p else str(new_key or "").strip()[:400]
+    profiles = _provider_configs(_from_dashboard())
+    old_profile = profiles.get(p, {})
+    k = str(old_profile.get("key", "") if new_key is None else new_key or "").strip()[:400]
     if not k and p not in NO_KEY:
         raise ValueError("Paste the key for this service.")
+    profiles[p] = {"models": ms, "base_url": address, "key": k}
     with _lock:
         f = _file()
         tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"provider": p, "models": ms, "base_url": address, "key": k}), encoding="utf-8")
+        tmp.write_text(json.dumps({"provider": p, "models": ms, "base_url": address, "key": k,
+                                   "providers": profiles}), encoding="utf-8")
         try:
             os.chmod(tmp, 0o600)        # the key is only for whoever runs the server
         except OSError:
@@ -160,13 +190,28 @@ def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
     return public()
 
 
-def remove_key() -> dict:
+def remove_key(provider_id: str | None = None) -> dict:
     """Forget the key. The service and model stay chosen; an empty key is saved, so one in .env isn't used either."""
+    data = _from_dashboard()
     c = current()
+    p = ALIASES.get(str(provider_id or c["provider"]).strip().lower(), str(provider_id or c["provider"]).strip().lower())
+    if p not in PROVIDERS:
+        raise ValueError("Choose one of the AI services in the list.")
+    profiles = _provider_configs(data)
+    profile = profiles.get(p, {})
+    profile["key"] = ""
+    profiles[p] = profile
+    active = ALIASES.get(str(data.get("provider") or c["provider"]).strip().lower(),
+                         str(data.get("provider") or c["provider"]).strip().lower())
+    saved = dict(data)
+    saved["providers"] = profiles
+    if active == p:
+        saved.update(provider=p, models=profile.get("models", c["models"]),
+                     base_url=profile.get("base_url", c["base_url"]), key="")
     with _lock:
         f = _file()
         tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"provider": c["provider"], "models": c["models"], "base_url": c["base_url"], "key": ""}), encoding="utf-8")
+        tmp.write_text(json.dumps(saved), encoding="utf-8")
         tmp.replace(f)
         _saved["at"] = None
         _checked.clear()
@@ -180,8 +225,9 @@ def list_models(provider_id=None, address=None, with_key=None) -> list:
     p = ALIASES.get(str(provider_id or c["provider"]).lower(), str(provider_id or c["provider"]).lower())
     if p not in PROVIDERS:
         raise ValueError("Choose one of the AI services in the list.")
-    k = str(with_key or "").strip() or (c["key"] if c["provider"] == p else "")
-    base = str(address or "").strip().rstrip("/") or (c["base_url"] if c["provider"] == p else "") or PROVIDERS[p][1]
+    profile = _provider_configs(_from_dashboard()).get(p, {})
+    k = str(with_key or "").strip() or str(profile.get("key") or (c["key"] if c["provider"] == p else ""))
+    base = str(address or "").strip().rstrip("/") or str(profile.get("base_url") or "") or PROVIDERS[p][1]
     if not base:
         raise ValueError("Enter the service's address first.")
     how = PROVIDERS[p][2]

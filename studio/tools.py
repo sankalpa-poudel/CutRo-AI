@@ -11,21 +11,37 @@ import time
 from pathlib import Path
 
 NEEDED = ("ffmpeg", "ffprobe")
-HELP = ("CutRo AI needs ffmpeg to work on video, and it isn't installed on this computer yet. "
+HELP = ("This online CutRo AI deployment is missing its bundled FFmpeg tools. The site owner needs to redeploy it "
+        "with the FFmpeg dependency included." if os.environ.get("VERCEL") == "1" else
+        "CutRo AI needs ffmpeg to work on video, and it isn't installed on this computer yet. "
         + ("Open a terminal and run:  winget install Gyan.FFmpeg" if sys.platform == "win32" else
            "Run:  brew install ffmpeg" if sys.platform == "darwin" else "Run:  sudo apt install ffmpeg")
         + "  Then close CutRo AI and start it again.")
 _seen = {"at": 0.0, "missing": list(NEEDED)}
+_bundle_error = ""
+_bundle_error_reported = False
 
 
 def _places() -> list:
     """Folders ffmpeg is usually installed into, for when it is not on the PATH of this running program."""
+    global _bundle_error, _bundle_error_reported
     root = Path(__file__).resolve().parent.parent
     out = [root / "ffmpeg" / "bin", root / "bin", root]
     env = os.environ.get
     if env("VERCEL") == "1":
-        from ffprobe_binaries import get_ffmpeg_path, get_ffprobe_path
-        out[:0] = [Path(get_ffmpeg_path()).parent, Path(get_ffprobe_path()).parent]
+        try:
+            from ffprobe_binaries import get_ffmpeg_path, get_ffprobe_path
+        except ModuleNotFoundError as e:
+            if e.name != "ffprobe_binaries":
+                raise
+            _bundle_error = str(e)
+            if not _bundle_error_reported:
+                print(f"  Vercel FFmpeg dependency is missing: {_bundle_error}", flush=True)
+                _bundle_error_reported = True
+        else:
+            _bundle_error = ""
+            _bundle_error_reported = False
+            out[:0] = [Path(get_ffmpeg_path()).parent, Path(get_ffprobe_path()).parent]
     if env("PEAKCUT_FFMPEG_DIR"):                    # the folder that holds ffmpeg, if it lives somewhere unusual
         out.insert(0, Path(env("PEAKCUT_FFMPEG_DIR")))
     if sys.platform == "win32":

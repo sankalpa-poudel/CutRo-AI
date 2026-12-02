@@ -2207,9 +2207,12 @@ def ai_put(request: Request, body: dict = Body(...)):
 
 
 @app.delete("/api/ai/key")
-def ai_remove_key(request: Request):
+def ai_remove_key(request: Request, provider: str = ""):
     _admin(request)
-    out = ai.remove_key()
+    try:
+        out = ai.remove_key(provider or None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     usage.forget_all()
     ctx.bump()
     return out

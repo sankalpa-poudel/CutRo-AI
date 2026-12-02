@@ -71,8 +71,25 @@ check("it is kept in the data folder", json.loads((config.DATA_DIR / "ai.json").
 r = put({"provider": "gemini", "models": "model-c", "key": ""})
 check("saving again without typing the key keeps it", (r.status_code, r.json()["has_key"], ai.key()), (200, True, KEY))
 check("changing service without a key is refused, and the old key is not carried over", put({"provider": "openai", "models": "m"}).status_code, 400)
+OPENAI_KEY = "test-openai-key-abcdefgh123456"
+r = put({"provider": "openai", "models": "gpt-test", "key": OPENAI_KEY})
+check("a second provider saves its own key", (r.status_code, r.json()["has_key"], ai.key()), (200, True, OPENAI_KEY))
+r = put({"provider": "gemini", "models": "model-a", "key": ""})
+check("switching back restores the saved Gemini key", (r.status_code, ai.provider(), ai.key()), (200, "gemini", KEY))
+check("saved provider keys are only exposed as hints",
+      (r.json()["saved_providers"]["openai"]["key_hint"], OPENAI_KEY in r.text), ("3456", False))
 r = put({"provider": "ollama", "models": "llama"})
 check("a model on this machine needs no key", (r.status_code, r.json()["ready"], ai.key()), (200, True, ""))
+check("switching away does not delete either saved key",
+      (json.loads((config.DATA_DIR / "ai.json").read_text())["providers"]["gemini"]["key"],
+       json.loads((config.DATA_DIR / "ai.json").read_text())["providers"]["openai"]["key"]),
+      (KEY, OPENAI_KEY))
+r = put({"provider": "gemini", "models": "model-a", "key": ""})
+removed = c.delete("/api/ai/key?provider=openai", headers=ORIGIN)
+check("removing a saved provider key leaves the active Gemini key alone",
+      (removed.status_code, removed.json()["has_key"], removed.json()["saved_providers"]["openai"]["has_key"], ai.key()),
+      (200, True, False, KEY))
+check("an unknown provider key cannot be removed", c.delete("/api/ai/key?provider=missing", headers=ORIGIN).status_code, 400)
 
 
 # ---- finding models and testing, with the network replaced

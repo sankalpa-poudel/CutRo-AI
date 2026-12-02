@@ -5154,7 +5154,7 @@ async function drawAiKey() {
   aiFind();
 }
 const aiPv = () => S.ai.providers.find(x => x.id === S.aiF.provider) || S.ai.providers[0];
-const aiSaved = () => S.ai.provider === S.aiF.provider;              // the service the saved key belongs to
+const aiSaved = () => S.ai.saved_providers?.[S.aiF.provider] || (S.ai.provider === S.aiF.provider ? S.ai : null);
 document.addEventListener("input", e => {
   const t = e.target; if (!S.aiF || !t.id?.startsWith("ai_")) return;
   if (t.id === "ai_key" || t.id === "ai_base") return aiFindSoon();          // a pasted key is checked by itself
@@ -5205,9 +5205,9 @@ document.addEventListener("keydown", e => {
   opts[Math.max(0, Math.min(opts.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
 });
 function aiFormDraw() {
-  const k = S.ai, f = S.aiF, pv = aiPv(), box = $("#aikey"); if (!box) return;
-  const saved = aiSaved() && k.has_key;                       // shown like a PIN: dots, and the last characters
-  const keyPh = saved ? "\u2022".repeat(16) + (k.key_hint || "") : "Paste your key";
+  const k = S.ai, f = S.aiF, pv = aiPv(), savedProfile = aiSaved(), box = $("#aikey"); if (!box) return;
+  const saved = Boolean(savedProfile?.has_key);               // shown like a PIN: dots, and the last characters
+  const keyPh = saved ? "\u2022".repeat(16) + (savedProfile.key_hint || "") : "Paste your key";
   const address = pv.id === "custom" || pv.id === "ollama" || pv.id === "lmstudio";
   box.innerHTML = `<div class="card ai-key">
     <div class="card-head"><div><h2>AI key</h2><p class="sub">Use your own key. <button type="button" class="ai-link" data-act="aifree">Get a key</button></p></div>
@@ -5215,7 +5215,7 @@ function aiFormDraw() {
     <input type="hidden" id="ai_model" value="">
     <div class="ai-row">
       <div class="f"><span>Service</span><input type="hidden" id="ai_provider" value="${esc(f.provider)}">${aiDrop("provider", pv.label, k.providers.map(x => [x.id, x.label]), f.provider)}</div>
-      ${address ? `<label class="f">Address<input id="ai_base" value="${esc(aiSaved() ? k.base_url || "" : "")}" placeholder="${esc(pv.address || "http://127.0.0.1:1234/v1")}" spellcheck="false"></label>` : `<input id="ai_base" type="hidden" value="">`}
+      ${address ? `<label class="f">Address<input id="ai_base" value="${esc(savedProfile?.base_url || "")}" placeholder="${esc(pv.address || "http://127.0.0.1:1234/v1")}" spellcheck="false"></label>` : `<input id="ai_base" type="hidden" value="">`}
       ${pv.needs_key ? `<div class="f"><span>Key</span><span class="ai-keybox"><input id="ai_key" type="password" autocomplete="off" spellcheck="false" aria-label="Key" class="${saved ? "ai-saved" : ""}" placeholder="${esc(keyPh)}" title="${saved ? "A key is saved. Paste a new one to replace it." : ""}">${saved ? `<button type="button" class="ai-remove" data-act="airemove">Remove</button>` : ""}</span></div>` : `<input id="ai_key" type="hidden" value="">`}
       <div class="f" id="ai_pick"></div>
       <button class="btn primary" data-act="aisave">Save</button>
@@ -5244,7 +5244,7 @@ function aiFindSoon() { clearTimeout(aiFindTimer); aiFindTimer = setTimeout(aiFi
 async function aiFind() {
   const f = S.aiF; if (!f) return;
   const pv = aiPv(), key = $("#ai_key")?.value.trim() || "", base = $("#ai_base")?.value.trim() || "";
-  if (pv.needs_key && !key && !(aiSaved() && S.ai.has_key)) { f.list = null; f.err = ""; f.busy = false; return aiPickDraw(); }
+  if (pv.needs_key && !key && !aiSaved()?.has_key) { f.list = null; f.err = ""; f.busy = false; return aiPickDraw(); }
   if (pv.id === "custom" && !base && !aiSaved()) { f.list = null; f.err = ""; f.busy = false; return aiPickDraw(); }
   const n = ++aiFindN; f.busy = true; f.err = ""; aiPickDraw();
   try {
@@ -6361,16 +6361,16 @@ document.addEventListener("click", async e => {
     if (a === "airemove") {
       if (!await ask("Remove your AI key?", "CutRo AI can't make clips or record until you add a key again.", "Remove", true)) return;
       b.disabled = true;
-      await api("/api/ai/key", {method: "DELETE"});
+      await api("/api/ai/key?provider=" + encodeURIComponent(S.aiF.provider), {method: "DELETE"});
       S.status = await api("/api/status"); drawShell(); await drawAiKey(); loadUsage();
       return toast("Key removed.", "ok");
     }
     if (a === "aifree") return aiFreeOpen();
     if (a === "aiuse") {                            // chosen in the pop-up: set the card to that service
       $("#formdlg").close();
-      const back = d.v === S.ai.provider;
+      const saved = S.ai.saved_providers?.[d.v] || (d.v === S.ai.provider ? S.ai : null);
       Object.assign(S.aiF, {provider: d.v, list: null, err: "", gone: "", typing: false,
-                            main: back ? S.ai.models[0] || "" : "", backup: back ? S.ai.models[1] || "" : ""});
+                            main: saved?.models?.[0] || "", backup: saved?.models?.[1] || ""});
       aiFormDraw(); aiFind();
       return $("#ai_key")?.focus?.();
     }
@@ -6384,9 +6384,9 @@ document.addEventListener("click", async e => {
       aiDropClose();
       if (d.k === "provider") {                        // another service: its own key and its own models
         if (d.v === S.aiF.provider) return;
-        const back = d.v === S.ai.provider;
+        const saved = S.ai.saved_providers?.[d.v] || (d.v === S.ai.provider ? S.ai : null);
         Object.assign(S.aiF, {provider: d.v, list: null, err: "", gone: "", typing: d.v === "custom",
-                              main: back ? S.ai.models[0] || "" : "", backup: back ? S.ai.models[1] || "" : ""});
+                              main: saved?.models?.[0] || "", backup: saved?.models?.[1] || ""});
         aiFormDraw(); return aiFind();
       }
       if (d.v === "__type") { S.aiF.typing = true; S.aiF.main = ""; aiPickDraw(); return $("#ai_model_type")?.focus(); }
