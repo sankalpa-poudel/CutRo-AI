@@ -610,7 +610,7 @@ def asset(name: str):
 
 @app.get("/favicon.ico")
 def favicon():
-    return RedirectResponse("/brand/favicon.svg", 308)
+    return RedirectResponse("/brand/cutro.ico?v=2", 307, headers={"Cache-Control": "no-cache"})
 
 
 # ================================================================ sign up, sign in, sign out

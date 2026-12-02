@@ -29,6 +29,11 @@ check("another computer can't make icons or close CutRo",
       [away.post(p, headers=H).status_code in (403, 409) for p in ("/api/app/shortcut", "/api/app/quit")], [True, True])
 here = TestClient(server.app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 5000))
 check("a website can't close CutRo", here.post("/api/app/quit", headers={"Origin": "https://evil.example"}).status_code, 403)
+favicon = here.get("/favicon.ico", follow_redirects=False)
+check("the browser favicon points to the new CutRo icon",
+      (favicon.status_code, favicon.headers.get("location")), (307, "/brand/cutro.ico?v=2"))
+icon = here.get(favicon.headers["location"])
+check("the new browser icon is served", (icon.status_code, icon.headers.get("content-type")), (200, "image/x-icon"))
 
 updates.RUNNING = "a" * 40
 updates.note_version(used_before=False)
