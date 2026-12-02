@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "studio/server.py": {
+      "includeFiles": ".vercel/python/.venv/lib/python*/site-packages/ffprobe_binaries/**"
+    }
+  }
+}

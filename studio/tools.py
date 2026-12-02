@@ -1,0 +1,111 @@
+"""The two programs CutRo AI runs to work on video: ffmpeg and ffprobe.
+
+They are normally provided by the computer. Vercel has no system package manager at runtime, so its deployment
+bundles static copies. On Windows a missing one shows up as the bare "[WinError 2] The system cannot find the
+file specified", which tells nobody what to do. CutRo AI looks for them itself (also in the places installers put
+them before Windows has told running programs), and says plainly when they really are missing."""
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+try:
+    import ffprobe_binaries as _ffprobe_binaries
+except ModuleNotFoundError as e:
+    if e.name != "ffprobe_binaries":
+        raise
+    _ffprobe_binaries = None
+
+NEEDED = ("ffmpeg", "ffprobe")
+HELP = ("This online CutRo AI deployment is missing its bundled FFmpeg tools. The site owner needs to redeploy it "
+        "with the FFmpeg dependency included." if os.environ.get("VERCEL") == "1" else
+        "CutRo AI needs ffmpeg to work on video, and it isn't installed on this computer yet. "
+        + ("Open a terminal and run:  winget install Gyan.FFmpeg" if sys.platform == "win32" else
+           "Run:  brew install ffmpeg" if sys.platform == "darwin" else "Run:  sudo apt install ffmpeg")
+        + "  Then close CutRo AI and start it again.")
+_seen = {"at": 0.0, "missing": list(NEEDED)}
+_bundle_error = ""
+_bundle_error_reported = False
+
+
+def _places() -> list:
+    """Folders ffmpeg is usually installed into, for when it is not on the PATH of this running program."""
+    global _bundle_error, _bundle_error_reported, _ffprobe_binaries
+    root = Path(__file__).resolve().parent.parent
+    out = [root / "ffmpeg" / "bin", root / "bin", root]
+    env = os.environ.get
+    if env("VERCEL") == "1":
+        if _ffprobe_binaries is None:
+            try:
+                import ffprobe_binaries as _ffprobe_binaries
+            except ModuleNotFoundError as e:
+                if e.name != "ffprobe_binaries":
+                    raise
+                _bundle_error = str(e)
+                if not _bundle_error_reported:
+                    print(f"  Vercel FFmpeg dependency is missing: {_bundle_error}", flush=True)
+                    _bundle_error_reported = True
+        if _ffprobe_binaries is not None:
+            _bundle_error = ""
+            _bundle_error_reported = False
+            out[:0] = [Path(_ffprobe_binaries.get_ffmpeg_path()).parent,
+                       Path(_ffprobe_binaries.get_ffprobe_path()).parent]
+    if env("CUTRO_FFMPEG_DIR"):                    # the folder that holds ffmpeg, if it lives somewhere unusual
+        out.insert(0, Path(env("CUTRO_FFMPEG_DIR")))
+    if sys.platform == "win32":
+        local = Path(env("LOCALAPPDATA") or "")
+        if str(local) not in ("", "."):
+            out.append(local / "Microsoft" / "WinGet" / "Links")
+            pk = local / "Microsoft" / "WinGet" / "Packages"
+            if pk.is_dir():
+                for d in pk.glob("*FFmpeg*"):
+                    out += [d / "bin", *d.glob("*/bin")]
+        for base in (env("ProgramFiles"), env("ProgramFiles(x86)"), env("SystemDrive", "C:") + "\\"):
+            if base:
+                out += [Path(base) / "ffmpeg" / "bin", Path(base) / "ffmpeg"]
+        if env("ProgramData"):
+            out.append(Path(env("ProgramData")) / "chocolatey" / "bin")
+        if env("USERPROFILE"):
+            out += [Path(env("USERPROFILE")) / "scoop" / "shims", Path(env("USERPROFILE")) / "ffmpeg" / "bin"]
+    else:
+        out += [Path("/opt/homebrew/bin"), Path("/usr/local/bin"), Path("/usr/bin"), Path("/snap/bin")]
+    return out
+
+
+def setup() -> list:
+    """Make ffmpeg and ffprobe reachable for everything CutRo AI runs. Returns the ones that could not be found."""
+    exe = ".exe" if sys.platform == "win32" else ""
+    missing = []
+    for name in NEEDED:
+        if shutil.which(name):
+            continue
+        for d in _places():
+            try:
+                if (d / (name + exe)).is_file():
+                    os.environ["PATH"] = str(d) + os.pathsep + os.environ.get("PATH", "")
+                    break
+            except OSError:
+                pass
+        if not shutil.which(name):
+            missing.append(name)
+    _seen.update(at=time.time(), missing=missing)
+    return missing
+
+
+def missing() -> list:
+    """What is still missing. Looked at again every 20 seconds while something is, so installing ffmpeg is noticed
+    without a restart whenever its folder is one of the usual ones."""
+    if _seen["missing"] and time.time() - _seen["at"] > 20:
+        setup()
+    return list(_seen["missing"])
+
+
+def explain(e) -> str:
+    """The plain-words version of "the program could not be found", or "" if the error is something else."""
+    text = str(e)
+    not_found = isinstance(e, FileNotFoundError) or "WinError 2" in text or "No such file or directory: 'ff" in text
+    return HELP if not_found and (missing() or "ffmpeg" in text or "ffprobe" in text or "WinError 2" in text) else ""
+
+
+setup()
