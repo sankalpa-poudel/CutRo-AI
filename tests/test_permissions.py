@@ -88,6 +88,19 @@ check("grant unknown email fails", cli("grant", "nobody@example.com").returncode
 check("grant alice", cli("grant", "alice@example.com").returncode, 0)
 check("admin page loads", a.get("/admin").status_code, 200)
 check("bob still 404", b.get("/admin").status_code, 404)
+video_keys = [f"test-gemini-api-key-{i}-not-a-real-secret" for i in range(1, 6)]
+check("a normal user cannot save shared Gemini keys",
+      b.put("/api/ai-video/keys", json={"keys": video_keys}, headers=ORIGIN).status_code, 404)
+check("the shared-key settings refuse cross-site changes",
+      a.put("/api/ai-video/keys", json={"keys": video_keys}, headers={"Origin": "https://evil.example"}).status_code, 403)
+saved_keys = a.put("/api/ai-video/keys", json={"keys": video_keys}, headers=ORIGIN)
+check("the admin can save all five shared keys", saved_keys.status_code, 200)
+check("the save response never returns keys", all(key not in saved_keys.text for key in video_keys), True)
+check("AI Video Maker status never returns keys",
+      all(key not in a.get("/api/ai-video").text for key in video_keys), True)
+check("a normal user cannot remove shared Gemini keys",
+      b.delete("/api/ai-video/keys", headers=ORIGIN).status_code, 404)
+check("the admin can remove shared Gemini keys", a.delete("/api/ai-video/keys", headers=ORIGIN).status_code, 200)
 ov = a.get("/api/admin/overview")
 check("admin overview", ov.status_code, 200)
 o = ov.json()

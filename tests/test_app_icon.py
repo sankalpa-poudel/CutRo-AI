@@ -31,9 +31,9 @@ here = TestClient(server.app, base_url="http://127.0.0.1:8765", client=("127.0.0
 check("a website can't close CutRo", here.post("/api/app/quit", headers={"Origin": "https://evil.example"}).status_code, 403)
 favicon = here.get("/favicon.ico", follow_redirects=False)
 check("the browser favicon points to the new CutRo icon",
-      (favicon.status_code, favicon.headers.get("location")), (307, "/brand/cutro.ico?v=2"))
+      (favicon.status_code, favicon.headers.get("location")), (307, "/brand/icon.png?v=3"))
 icon = here.get(favicon.headers["location"])
-check("the new browser icon is served", (icon.status_code, icon.headers.get("content-type")), (200, "image/x-icon"))
+check("the new browser icon is served", (icon.status_code, icon.headers.get("content-type")), (200, "image/png"))
 
 updates.RUNNING = "a" * 40
 updates.note_version(used_before=False)

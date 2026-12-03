@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CutRo AI</title>
-<link rel="icon" type="image/x-icon" href="/brand/cutro.ico?v=2">
+<link rel="icon" type="image/png" href="/brand/icon.png?v=3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@300&family=Archivo+Black&family=Anton&family=Poppins:wght@800&display=swap" rel="stylesheet">
@@ -283,6 +283,22 @@ label.ck input{accent-color:var(--brand);margin:0}
 .getvid b{display:block;font-size:14.5px;color:var(--brand-ink)}
 .getvid span{font-size:13px;color:var(--dim);line-height:1.5}
 .getvid .gv-act{display:flex;gap:8px;flex-wrap:wrap}
+.aivm{max-width:980px;margin:0 auto}
+.aivm-form{display:grid;gap:12px}
+.aivm-form textarea{min-height:130px}
+.aivm-keys{display:grid;gap:12px;margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--muted)}
+.aivm-keys h3{font-size:14px;color:var(--brand-ink)}
+.aivm-keys form{display:grid;gap:12px}
+.aivm-keys .row{display:flex;gap:8px;flex-wrap:wrap}
+.aivm-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--dim);font-size:12px}
+.aivm-result{display:grid;grid-template-columns:minmax(210px,340px) minmax(0,1fr);gap:22px;align-items:start}
+.aivm-result video{width:100%;max-height:620px;aspect-ratio:9/16;object-fit:contain;background:#101A35;border-radius:12px}
+.aivm-copy{display:grid;gap:10px;align-content:start}
+.aivm-history{display:grid;gap:10px}
+.aivm-history details{padding:12px 14px;border:1px solid var(--line);border-radius:10px}
+.aivm-history summary{cursor:pointer;font-weight:600;color:var(--brand-ink)}
+.aivm-history video{display:block;width:min(100%,320px);max-height:540px;aspect-ratio:9/16;object-fit:contain;background:#101A35;border-radius:10px;margin:12px 0}
+@media(max-width:640px){.aivm-result{grid-template-columns:1fr}.aivm-result video{width:min(100%,340px)}}
 .soonbox{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--brand-soft);font-size:13.5px;line-height:1.5;color:var(--text)}
 .soonbox .pill{background:var(--brand-ink);color:#fff;flex:none;margin-top:1px}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--muted);color:var(--dim);white-space:nowrap;text-decoration:none}
@@ -2275,7 +2291,7 @@ textarea.cpg-in{height:auto;padding:8px 12px;resize:vertical}.cpg-in:focus{borde
 <body>
 <div class="app" id="app">
   <aside class="side" aria-label="Sidebar">
-    <div class="side-head"><img class="logo" src="/brand/logo-light.png" alt="CutRo AI"><img class="mark" src="/brand/favicon.svg" alt="CutRo AI">
+    <div class="side-head"><img class="logo" src="/brand/icon.png" alt="CutRo AI"><img class="mark" src="/brand/icon.png" alt="CutRo AI">
       <button class="icon-btn collapse" data-act="collapse" id="collapseBtn" aria-label="Collapse sidebar"></button></div>
     <nav class="nav" id="nav" aria-label="Main"></nav>
     <div class="side-foot" id="foot"></div>
@@ -2544,7 +2560,7 @@ function startTour() {
 
 /* ============================================================ state */
 const S = {status:{styles:{}, layouts:{}}, jobs:[], creators:[], accounts:[], overview:null, settings:null,
-           view:"overview", ctab:"clips"};
+           aiVideo:null, aiVideoBusy:false, aiVideoDraft:"", aiVideoNotice:"", view:"overview", ctab:"clips"};
 const D = {jid:null, cid:null, sig:""};
 const creatorId = () => S.view.startsWith("c:") ? S.view.slice(2) : null;
 const creator = () => S.creators.find(c => c.id === creatorId());
@@ -2834,6 +2850,7 @@ function moveInd() {
 function drawShell() {  const nav = (v, icon, label, extra = "") => `<button class="nav-item ${S.view === v ? "on" : ""}" data-act="go" data-v="${esc(v)}" title="${esc(label)}">${icon}<span class="label">${esc(label)}</span>${extra}</button>`;
   put($("#nav"), nav("overview", navIc("home", "overview"), "Home") +
     nav("translate", navIc("copy", "translate"), "Translator") +
+    nav("ai-video", navIc("video", "ai-video"), "AI Video Maker") +
     nav("library", navIc("film", "library"), "All videos", (() => {
       // anything of yours still moving: a video being made, a stream being recorded, or a clip being made again
       const making = S.jobs.filter(j => ["queued", "running"].includes(j.status)).length,
@@ -2866,13 +2883,14 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
     `<div class="side-links" aria-label="Links and connected apps">${appsBar()}<div class="side-socials">${socialLinks}</div><a class="side-link copilot-credit" href="https://github.com/features/copilot" target="_blank" rel="noopener" title="Special thanks to GitHub Copilot">${ic("bolt")}<span class="side-link-label">Special thanks to GitHub Copilot</span></a></div>`);
   const c = creator();
   const recording = S.creators.filter(x => x.live_job).length;
-  let title = {overview:"Home", library:"All videos", translate:"Translator", settings:"Settings", styles:"Styles", usage:"AI", discover:"Streamers", campaigns:"Campaigns", schedule:"Schedule", updates:"What's new"}[S.view] || "", sub = "", act = "";
+  let title = {overview:"Home", library:"All videos", translate:"Translator", "ai-video":"AI Video Maker", settings:"Settings", styles:"Styles", usage:"AI", discover:"Streamers", campaigns:"Campaigns", schedule:"Schedule", updates:"What's new"}[S.view] || "", sub = "", act = "";
   if (S.view === "usage") sub = "Your AI service and key, and what the AI has been used for.";
   if (S.view === "campaigns") sub = "Brands pay you per view.";
   if (S.view === "discover") sub = "Clipped live, 24/7.";
   if (S.view === "schedule") sub = "When your clips go out.";
   if (S.view === "overview") sub = `${greeting()}. ${S.creators.length} streamer${S.creators.length === 1 ? "" : "s"}${recording ? `, ${recording} recording now` : ""}.`;
   if (S.view === "library") sub = "Every video and recording.";
+  if (S.view === "ai-video") sub = "Turn a prompt into a silent 30-second motion video.";
   if (S.view === "settings") sub = (S.status.accounts === false ? "Your AI key, apps and storage." : "Profile, security, apps and AI.");
   if (S.view === "styles") sub = "How your clips look.";
   let pic = "", subHtml = null, tabs = "";
@@ -3529,7 +3547,7 @@ document.addEventListener("change", async e => {
   catch (err) { toast(err.message, "bad"); } finally { b.disabled = false; $(".pv", p).textContent = "Add to a creator"; }
 });
 
-const ROUTES = {overview: "", library: "videos", translate: "translate", settings: "settings", usage: "ai", styles: "styles", discover: "live", campaigns: "campaigns", schedule: "schedule", updates: "updates"};
+const ROUTES = {overview: "", library: "videos", translate: "translate", "ai-video": "ai-video-maker", settings: "settings", usage: "ai", styles: "styles", discover: "live", campaigns: "campaigns", schedule: "schedule", updates: "updates"};
 function pathFor(v, tab) {
   if (v.startsWith("c:")) return `/app/creators/${encodeURIComponent(v.slice(2))}${tab && tab !== "clips" ? "/" + tab : ""}`;
   if (v === "settings") return "/app/settings" + (tab ? "/" + tab : "");
@@ -3580,6 +3598,7 @@ function go(v, tab, fromHistory) {
   else if (v === "library") view.innerHTML = `<div id="add"></div><div id="jobs"></div>`;
   else if (v === "settings") view.innerHTML = `<div id="sform"></div>`;
   else if (v === "translate") { view.innerHTML = translatorPage(); translatorWire(); }
+  else if (v === "ai-video") { view.innerHTML = `<div class="aivm" id="aivideo"></div>`; loadAiVideoPage(); }
   else if (v === "usage") { view.innerHTML = `<div id="aikey"></div><div id="usage"></div>`; drawAiKey(); loadUsage(); }
   else if (v === "styles") view.innerHTML = `<div class="sty-page" id="setbody"><div class="set-load">Loading…</div></div>`;
   else if (v === "discover" && S.dzv === "mine") view.innerHTML = myStreamers();
@@ -3630,6 +3649,87 @@ function translatorWire() {
       button.innerHTML = `${ic("copy")}Translate`;
     }
   });
+}
+async function loadAiVideoPage() {
+  const box = $("#aivideo"); if (!box) return;
+  box.innerHTML = `<div class="card">Loading today’s video allowance…</div>`;
+  try { S.aiVideo = await api("/api/ai-video"); aiVideoDraw(); }
+  catch (error) { box.innerHTML = `<div class="card"><p class="help">${esc(error.message)}</p></div>`; }
+}
+function aiVideoDraw() {
+  const box = $("#aivideo"), s = S.aiVideo; if (!box || !s) return;
+  const current = s.today_video, history = (s.history || []).filter(v => v.id !== current?.id);
+  const open = Boolean(s.available && s.gemini_ready && !s.busy && !S.aiVideoBusy);
+  const statusText = s.busy ? "Someone is making today’s shared video now."
+    : s.available ? "One shared video is available on this server today."
+    : "Today’s shared video has already been made. The limit resets at midnight UTC.";
+  const player = v => `/api/ai-video/${encodeURIComponent(v.id)}`;
+  box.innerHTML = `<section class="card">
+    <div class="card-head"><div><h2>Make a 30-second video</h2><p class="sub">Write a prompt and let Gemini plan five short scenes.</p></div>
+      <span class="pill ${s.available ? "ok" : ""}">${s.available ? "1 shared video today" : s.busy ? "In progress" : "Daily video used"}</span></div>
+    <p class="help">Gemini writes the storyboard; CutRo AI renders a silent 720p vertical motion video on this computer. It uses animated text and graphic backgrounds, not Veo or AI-generated images. Your Gemini account’s plan and limits still apply.</p>
+    ${S.status.user?.is_admin ? `<div class="aivm-keys"><div><h3>Shared Gemini API keys</h3>
+      <p class="help">${s.key_problem ? esc(s.key_problem) : !s.key_vault_ready ? "Add CUTRO_AI_VIDEO_SECRET to .env and restart CutRo AI before saving keys." : s.keys_configured ? "Five keys are saved encrypted on this server. They are never sent back to this page." : "Save five different free Gemini API keys. CutRo tries the next key if one is refused or rate-limited."}</p></div>
+      <form id="ai-video-keys-form"><div class="fields">${Array.from({length:5}, (_, i) => `<label class="f" for="ai-video-key-${i + 1}">Gemini API key ${i + 1}
+        <input id="ai-video-key-${i + 1}" type="password" maxlength="300" autocomplete="new-password" spellcheck="false" placeholder="Paste key ${i + 1}" required></label>`).join("")}</div>
+        <div class="row"><button class="btn primary" type="submit">Save five keys</button>${s.keys_saved ? `<button class="btn" type="button" data-act="aivkeys-clear">Remove saved keys</button>` : ""}</div></form></div>` : ""}
+    <form class="aivm-form" id="ai-video-form">
+      <label class="f" for="ai-video-prompt">What should the video be about?
+        <textarea id="ai-video-prompt" maxlength="1000" required placeholder="Example: A quick, encouraging story about starting a small garden">${esc(S.aiVideoDraft)}</textarea>
+      </label>
+      <div class="aivm-meta"><span>5 scenes · 6 seconds each · silent · 9:16</span><span class="grow"></span>
+        <span id="ai-video-count">${S.aiVideoDraft.length}/1000</span>
+        <button class="btn primary" type="submit"${open ? "" : " disabled"}>${S.aiVideoBusy ? "Making your video…" : "Create video"}</button></div>
+    </form>
+    ${!s.gemini_ready ? `<div class="ai-check bad">${ic("warn")}<span>${S.status.user?.is_admin ? !s.keys_configured ? "Save five shared keys above, then choose Gemini and a model on the AI page." : "Choose Gemini and a model on the AI page to use these keys." : "Ask the server owner to set up five shared Gemini keys and choose a Gemini model."}</span>${S.status.user?.is_admin ? `<button type="button" class="btn sm" data-act="go" data-v="usage">Open AI settings</button>` : ""}</div>` : ""}
+    ${s.busy || !s.available ? `<p class="ai-check" role="status">${esc(statusText)}</p>` : ""}
+    <p class="ai-check" id="ai-video-message" role="status" aria-live="polite">${esc(S.aiVideoNotice || "")}</p>
+  </section>
+  ${current ? `<section class="card aivm-result"><video controls playsinline preload="metadata" src="${player(current)}"></video>
+    <div class="aivm-copy"><h2>${esc(current.title)}</h2><p class="help">Today’s server-wide video is ready to watch or download.</p>
+      <a class="btn primary" href="${player(current)}" download="${esc(current.title || "cutro-video")}.mp4">${ic("down")}Download video</a></div></section>` : ""}
+  ${history.length ? `<section class="card"><h2>Videos you made</h2><p class="help">Your recent videos are kept on this computer.</p><div class="aivm-history">${history.map(v =>
+    `<details><summary>${esc(v.title)} · ${new Date(v.created_at * 1000).toLocaleDateString()}</summary>
+      <video controls playsinline preload="none" src="${player(v)}"></video>
+      <a class="btn sm" href="${player(v)}" download="${esc(v.title || "cutro-video")}.mp4">${ic("down")}Download</a></details>`).join("")}</div></section>` : ""}`;
+}
+async function makeAiVideo() {
+  if (S.aiVideoBusy) return;
+  S.aiVideoDraft = $("#ai-video-prompt")?.value || "";
+  S.aiVideoBusy = true; S.aiVideoNotice = "Gemini is planning the scenes, then CutRo AI will render your video. Keep this page open.";
+  aiVideoDraw();
+  try {
+    const made = await send("/api/ai-video", {prompt: S.aiVideoDraft});
+    S.aiVideoNotice = "Your 30-second video is ready.";
+    S.aiVideoDraft = "";
+    if (S.aiVideo) S.aiVideo.today_video = {id: made.id, title: made.title};
+    S.aiVideo = await api("/api/ai-video");
+  } catch (error) {
+    S.aiVideoNotice = error.message;
+    try { S.aiVideo = await api("/api/ai-video"); } catch {}
+  } finally {
+    S.aiVideoBusy = false;
+    aiVideoDraw();
+  }
+}
+async function saveAiVideoKeys() {
+  const keys = Array.from({length:5}, (_, i) => $(`#ai-video-key-${i + 1}`)?.value || "");
+  try {
+    await send("/api/ai-video/keys", {keys}, "PUT");
+    S.aiVideoNotice = "Five Gemini keys were saved securely.";
+    S.aiVideo = await api("/api/ai-video");
+    toast("Saved five encrypted Gemini keys.", "ok");
+  } catch (error) { toast(error.message, "bad"); }
+  aiVideoDraw();
+}
+async function clearAiVideoKeys() {
+  try {
+    await api("/api/ai-video/keys", {method:"DELETE"});
+    S.aiVideoNotice = "Saved Gemini keys were removed.";
+    S.aiVideo = await api("/api/ai-video");
+    toast("Removed the saved Gemini keys.", "ok");
+  } catch (error) { toast(error.message, "bad"); }
+  aiVideoDraw();
 }
 function setTab(t) {
   S.ctab = t;
@@ -6298,7 +6398,17 @@ function loop() {
 }
 
 /* ============================================================ actions */
-document.addEventListener("submit", e => { if (e.target.id === "addform") { e.preventDefault(); makeClips(); } });
+document.addEventListener("input", e => {
+  if (e.target.id === "ai-video-prompt") {
+    S.aiVideoDraft = e.target.value;
+    const count = $("#ai-video-count"); if (count) count.textContent = `${e.target.value.length}/1000`;
+  }
+});
+document.addEventListener("submit", async e => {
+  if (e.target.id === "addform") { e.preventDefault(); makeClips(); }
+  if (e.target.id === "ai-video-form") { e.preventDefault(); makeAiVideo(); }
+  if (e.target.id === "ai-video-keys-form") { e.preventDefault(); await saveAiVideoKeys(); }
+});
 $("#file").addEventListener("change", e => { attach(e.target.files); e.target.value = ""; });
 document.addEventListener("dragover", e => { const a = $(".composer"); if (a) { e.preventDefault(); a.classList.add("over"); } });
 document.addEventListener("dragleave", () => $(".composer")?.classList.remove("over"));
@@ -6354,6 +6464,12 @@ document.addEventListener("click", async e => {
   const a = b.dataset.act, d = b.dataset;
   if (b.tagName === "A") e.preventDefault();
   try {
+    if (a === "aivkeys-clear") {
+      if (!await ask("Remove the saved Gemini keys?", "AI Video Maker will stop working until the server owner saves five keys again.", "Remove keys", true)) return;
+      b.disabled = true;
+      await clearAiVideoKeys();
+      return;
+    }
     if (a === "go") { closePops();
       if (S.tplEdit?.dirty && !await ask("Leave without saving?", "Your changes to this style are lost.", "Leave", true)) return;
       if (S.tplEdit) { tplDraftClear(); S.tplEdit = null; }

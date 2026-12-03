@@ -5,6 +5,7 @@
 Starts CutRo on a spare port with an empty, temporary data folder, runs the tests against it, then stops it and
 deletes the folder. Your real data and your running server are never touched. No AI key is needed: the tests cover accounts, permissions, limits and the queue, not clip quality."""
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,7 @@ def main() -> int:
            "CUTRO_SMTP_HOST": "", "CUTRO_VERIFY_EMAIL": "1",   # the tests cover the confirm-your-email rule
            "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "GOOGLE_CLIENT_FILE": "", "PYTHONUNBUFFERED": "1",
            "CUTRO_AI_KEY": "", "CUTRO_AI_KEY_FILE": "", "CUTRO_AI_MODELS": "",
+           "CUTRO_AI_VIDEO_SECRET": secrets.token_urlsafe(48),
            "CUTRO_UPLOAD_PART_MB": "5", "CUTRO_MAX_UPLOAD_MB": "64"}
     log = data / "server.log"
     failed = []
@@ -57,6 +59,7 @@ def main() -> int:
                 ("hashtags made without an AI", ["tests/test_hashtags.py"]),
                 ("big uploads in pieces", ["tests/test_upload_parts.py", BASE]),
                 ("AI services", ["tests/test_ai.py"]),
+                ("free AI video maker", ["tests/test_ai_video.py"]),
                 ("no sign-in, and the AI key from the dashboard", ["tests/test_local.py"]),
                 ("Hindi and Urdu captions in Roman letters", ["tests/test_roman.py"]),
                 ("turning captions off and back on", ["tests/test_captions.py"]),

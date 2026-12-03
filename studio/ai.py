@@ -418,8 +418,8 @@ def asked_wait(r) -> float | None:
     return float(m.group(1)) if m else None
 
 
-def _fail(r, model):
-    text = r.text[:300].replace(key() or "\0", "<key>")
+def _fail(r, model, api_key=None):
+    text = r.text[:300].replace(api_key or key() or "\0", "<key>")
     limited = r.status_code in (429, 503)
     raise AIError(f"HTTP {r.status_code} {text}", wait=asked_wait(r) if limited else None,
                   daily=limited and bool(re.search(r"PerDay|per day|daily", r.text or "", re.I)))
@@ -512,6 +512,14 @@ def call(model: str, prompt: str, schema: dict, timeout: float | None = None, te
     if how == "gemini":
         return _gemini(model, prompt, schema, timeout, temperature, images=images, thinking=thinking)
     return {"openai": _openai, "anthropic": _anthropic}[how](model, prompt, schema, timeout, temperature, images=images)
+
+
+def call_gemini(model: str, prompt: str, schema: dict, api_key: str, timeout: float | None = None,
+                temperature: float = 0.4):
+    """Ask Gemini with a caller-supplied key, without changing the server's normal AI settings."""
+    if not api_key:
+        raise ValueError("A Gemini key is required.")
+    return _gemini(model, prompt, schema, timeout, temperature, api_key=api_key)
 
 
 # ---------------------------------------------------------------- Gemini only: hearing sound
@@ -653,9 +661,11 @@ def _media_parts(images=None, audio=None) -> list:
     return parts
 
 
-def _gemini(model, prompt, schema, timeout=None, temperature=0.4, images=None, audio=None, thinking=""):
+def _gemini(model, prompt, schema, timeout=None, temperature=0.4, images=None, audio=None, thinking="",
+            api_key=None):
     url = f"{base_url()}/{_gem(model)}:generateContent"
-    headers = {"x-goog-api-key": key()}
+    api_key = api_key or key()
+    headers = {"x-goog-api-key": api_key}
     media = _media_parts(images, audio)
     gen = {"temperature": temperature, "responseMimeType": "application/json", "responseSchema": schema}
     if thinking:                   # a number is a thinking budget (older models), a word a thinking level (newer ones)
@@ -669,7 +679,7 @@ def _gemini(model, prompt, schema, timeout=None, temperature=0.4, images=None, a
         r = httpx.post(url, json=plain, headers=headers, timeout=timeout or 120)
         used_plain = True
     if r.status_code != 200:
-        _fail(r, model)
+        _fail(r, model, api_key)
     data = r.json()
     u = data.get("usageMetadata", {})
     sent = int(u.get("promptTokenCount") or 0)

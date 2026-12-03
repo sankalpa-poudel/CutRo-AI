@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from . import admin as admins
 from . import campaigns, discover
 from . import account, load, shortcut, updates
-from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
+from . import (accounts, ai, ai_video, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
                profiles, render, safe, templates, transcribe, usage)
 
 from . import tools as _tools  # noqa: E402
@@ -155,7 +155,7 @@ class Gate:
                 return m
 
         is_open = path in PAGES or any(path.startswith(p) for p in OPEN)
-        admin_area = path == "/admin" or path.startswith(("/admin/", "/api/admin/"))
+        admin_area = path == "/admin" or path.startswith(("/admin/", "/api/admin/")) or path == "/api/ai-video/keys"
         if config.ACCOUNTS:
             cookie = req.cookies.get(auth.COOKIE, "")
             user = auth._sess.get(auth._h(cookie)) if cookie and not admin_area else None      # remembered: no database, no thread hop
@@ -610,7 +610,7 @@ def asset(name: str):
 
 @app.get("/favicon.ico")
 def favicon():
-    return RedirectResponse("/brand/cutro.ico?v=2", 307, headers={"Cache-Control": "no-cache"})
+    return RedirectResponse("/brand/icon.png?v=3", 307, headers={"Cache-Control": "no-cache"})
 
 
 # ================================================================ sign up, sign in, sign out
@@ -2178,6 +2178,62 @@ def clip_now(jid: str, body: dict = Body(...)):
 @app.get("/api/usage")
 def ai_usage():
     return usage.summary({c["id"]: c["name"] for c in creators.all_creators()})
+
+
+@app.get("/api/ai-video")
+def ai_video_status(request: Request):
+    return ai_video.status(ctx.uid(), bool(_me(request).is_admin))
+
+
+@app.put("/api/ai-video/keys")
+def ai_video_save_keys(request: Request, body: dict = Body(...)):
+    _admin(request)
+    try:
+        ai_video.save_keys(body.get("keys"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except ai_video.KeyVaultError as e:
+        raise HTTPException(503, str(e))
+    ctx.bump()
+    return {"saved": True}
+
+
+@app.delete("/api/ai-video/keys")
+def ai_video_clear_keys(request: Request):
+    _admin(request)
+    ai_video.clear_keys()
+    ctx.bump()
+    return {"saved": False}
+
+
+@app.post("/api/ai-video")
+def ai_video_create(body: dict = Body(...)):
+    _need_verified()
+    _throttle("ai-video:" + ctx.uid(), 3, 600, "Wait a few minutes before trying another video.")
+    if _tools.missing():
+        raise HTTPException(503, _tools.HELP)
+    _quota()
+    prompt = body.get("prompt")
+    if not isinstance(prompt, str):
+        raise HTTPException(422, "Write a prompt for your video.")
+    try:
+        return ai_video.create(ctx.uid(), prompt)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except ai_video.DailyLimit as e:
+        raise HTTPException(429, str(e))
+    except ai_video.VideoMakerError as e:
+        raise HTTPException(502, str(e))
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+
+
+@app.get("/api/ai-video/{video_id}")
+def ai_video_file(video_id: str):
+    path = ai_video.video_file(ctx.uid(), video_id)
+    if not path:
+        raise HTTPException(404, "That video isn't available.")
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
 
 
 # ---------------------------------------------------------------- the AI key and model, set from the dashboard

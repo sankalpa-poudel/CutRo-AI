@@ -249,6 +249,10 @@ def ai_key() -> str:
     return _secret("CUTRO_AI_KEY", "CUTRO_AI_KEY_FILE", r"\S{8,}")
 
 
+def ai_video_secret() -> str:
+    return _secret("CUTRO_AI_VIDEO_SECRET", "CUTRO_AI_VIDEO_SECRET_FILE", r"\S{32,}")
+
+
 def ai_ready() -> bool:
     from . import ai
     return ai.ready()

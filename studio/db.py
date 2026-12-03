@@ -111,6 +111,23 @@ admin_log = sa.Table(                                                         # 
     sa.Column("detail", sa.String(300), nullable=False, server_default=""),
 )
 
+ai_videos = sa.Table(
+    "ai_videos", meta,
+    sa.Column("day", sa.String(10), primary_key=True),                      # one shared video across the whole server per UTC day
+    sa.Column("id", sa.String(32), nullable=False, unique=True),
+    sa.Column("user_id", sa.String(40), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True),
+    sa.Column("title", sa.String(80), nullable=False, server_default=""),
+    sa.Column("created_at", sa.Float, nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),                     # working | done
+)
+
+ai_video_settings = sa.Table(
+    "ai_video_settings", meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("encrypted_keys", sa.Text, nullable=False),
+    sa.Column("updated_at", sa.Float, nullable=False),
+)
+
 
 def init():
     meta.create_all(engine)

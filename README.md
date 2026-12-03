@@ -23,6 +23,8 @@ creator's live stream and clip the highlights while the stream is still running.
 
 ## Quick start
 
+For a step-by-step install and first-run guide, see `INSTALL.txt`.
+
 You need Python 3.10 or newer and `ffmpeg`. On Windows: `winget install Gyan.FFmpeg`. On a Mac: `brew install ffmpeg`.
 On Linux: `sudo apt install ffmpeg`. CutRo AI finds it by itself and tells you in the dashboard if it is missing.
 

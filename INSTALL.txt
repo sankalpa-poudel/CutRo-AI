@@ -1,0 +1,247 @@
+CUTRO AI - INSTALL AND FIRST RUN
+================================
+
+This guide gets CutRo AI running on your own computer. It also explains how to
+set up AI Video Maker. For a public website on a Linux server, read DEPLOY.md
+before opening the app to other people.
+
+WHAT YOU NEED
+-------------
+
+- Windows, macOS or Linux.
+- Python 3.10 or newer.
+- FFmpeg.
+- Git, to download CutRo AI.
+- An internet connection for installation and the first speech-model download.
+
+Keep the app in a short, permanent folder. The suggested folder is
+C:\saffronrow on Windows or ~/saffronrow on macOS and Linux. Avoid temporary
+folders, cloud-sync folders and very long paths. The English speech model is
+about 480 MB and downloads the first time CutRo AI starts.
+
+1. INSTALL THE REQUIRED TOOLS
+-----------------------------
+
+WINDOWS
+
+Install Python 3.10 or newer from https://www.python.org/downloads/ . During
+installation, enable "Add Python to PATH".
+
+Open PowerShell and install FFmpeg:
+
+    winget install Gyan.FFmpeg
+
+Close and reopen PowerShell after installation. Check the tools:
+
+    py -3 --version
+    ffmpeg -version
+    git --version
+
+If Git is missing, install it from https://git-scm.com/download/win .
+
+MACOS
+
+Install Python 3.10 or newer and Git. If you use Homebrew, install FFmpeg with:
+
+    brew install ffmpeg
+
+Check the tools:
+
+    python3 --version
+    ffmpeg -version
+    git --version
+
+LINUX (DEBIAN OR UBUNTU)
+
+Install Python, Git, FFmpeg and the tools needed to create a Python environment:
+
+    sudo apt update
+    sudo apt install python3 python3-venv python3-pip git ffmpeg
+
+Check the tools:
+
+    python3 --version
+    ffmpeg -version
+    git --version
+
+2. DOWNLOAD CUTRO AI
+--------------------
+
+WINDOWS - run these commands in PowerShell:
+
+    git clone https://github.com/sankalpa-poudel/CutRo-AI.git C:\saffronrow
+    cd C:\saffronrow
+
+MACOS OR LINUX:
+
+    git clone https://github.com/sankalpa-poudel/CutRo-AI.git ~/saffronrow
+    cd ~/saffronrow
+
+If you already downloaded the project, open a terminal in its folder instead.
+
+3. INSTALL THE PYTHON PACKAGES
+------------------------------
+
+Using a separate Python environment keeps CutRo AI's packages together.
+
+WINDOWS - in PowerShell, from the CutRo AI folder:
+
+    py -3 -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install --upgrade pip
+    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+To run it later, use .\.venv\Scripts\python.exe as shown in section 4. You do
+not need to activate the environment.
+
+MACOS OR LINUX - from the CutRo AI folder:
+
+    python3 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install --upgrade pip
+    python -m pip install -r requirements.txt
+
+Keep the terminal open. The environment is active in that terminal.
+
+4. START CUTRO AI
+-----------------
+
+WINDOWS - from PowerShell in C:\saffronrow:
+
+    .\.venv\Scripts\python.exe -m studio.server
+
+MACOS OR LINUX - from the CutRo AI folder, with the environment activated:
+
+    python -m studio.server
+
+Wait while the English speech model downloads on the first run. When the
+server says it is ready, open this address in your browser:
+
+    http://127.0.0.1:8765
+
+CutRo AI opens on your own computer without sign-in. Leave the terminal open
+while you use the app. To stop it, return to that terminal and press Ctrl+C.
+Start it again later with the same command.
+
+5. CONNECT AN AI SERVICE FOR CLIPPING
+-------------------------------------
+
+In the app, open the AI page from the sidebar. Choose a service, enter its API
+key, choose a model and press Save and test. Google Gemini has a free plan for
+some models, with limits set by Google. Other services may charge for use.
+CutRo AI does not provide API keys or pay the service for you.
+
+For Google Gemini keys, use Google's AI Studio:
+
+    https://aistudio.google.com/apikey
+
+6. SET UP AI VIDEO MAKER
+------------------------
+
+AI Video Maker makes a silent, 30-second vertical motion video from a prompt.
+CutRo AI renders the video on your computer; Gemini writes its five-scene
+storyboard. It does not use Veo or generate pictures.
+
+The five Gemini API keys are shared by everyone on this CutRo server. Only the
+server owner or an admin can enter or remove them. They are encrypted before
+they are saved. The server needs a separate encryption secret so the keys
+cannot be read from a database backup by itself.
+
+First, make an encryption secret. In the CutRo AI folder, run:
+
+    python -c "import secrets; print(secrets.token_urlsafe(48))"
+
+On Windows, if the Python command above is not found, use:
+
+    .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+
+Copy the result. Create a settings file from the example if you do not already
+have one. If .env already exists, do not replace it; open it and add the new
+setting in the next step.
+
+WINDOWS:
+
+    if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+    notepad .env
+
+MACOS OR LINUX:
+
+    [ -f .env ] || cp .env.example .env
+    nano .env
+
+Add this line to .env, replacing the example text with the secret you created:
+
+    CUTRO_AI_VIDEO_SECRET=paste-your-random-secret-here
+
+Save the file and restart CutRo AI. Keep this secret private and keep a safe
+backup of it. If it is lost or changed, the saved Gemini keys cannot be
+unlocked. Do not send it to anyone or add it to GitHub.
+
+Next, make sure Google Gemini and a text model are selected on the AI page.
+Open AI Video Maker in the sidebar, enter five different Gemini API keys and
+press Save five keys. They are stored encrypted. CutRo tries the next key if
+Google refuses a key or says it is rate-limited. Gemini's account limits still
+apply. This app allows one shared video per server per UTC day.
+
+7. MAKE YOUR FIRST CLIP
+-----------------------
+
+Paste a supported YouTube, Twitch or Kick link into the main page, or upload a
+video from your computer. Choose the options you want and start. CutRo AI
+transcribes the audio, finds moments and renders clips with captions.
+
+8. STOP, RESTART OR UPDATE
+--------------------------
+
+To stop the app, press Ctrl+C in the terminal running it. To start it again,
+open a terminal in the CutRo AI folder and run the command from section 4.
+
+To install updates, open a terminal in the folder, stop the app first, then run:
+
+    git pull
+
+WINDOWS:
+
+    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+    .\.venv\Scripts\python.exe -m studio.server
+
+MACOS OR LINUX:
+
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python -m studio.server
+
+Your .env file and your data folder are not part of Git updates. Do not delete
+them if you want to keep your settings, videos and clips.
+
+TROUBLESHOOTING
+---------------
+
+"Python was not found"
+  Install Python 3.10 or newer and enable "Add Python to PATH" on Windows.
+  Close and reopen PowerShell, then try the commands again.
+
+"ffmpeg was not found"
+  Install FFmpeg, close and reopen the terminal, then check `ffmpeg -version`.
+
+The first start seems slow
+  CutRo AI is downloading the English speech model, about 480 MB. Keep the
+  terminal open and wait for it to finish.
+
+The app is installed in a very long folder
+  Move or reinstall it in a short folder such as C:\saffronrow. Do not delete
+  the old folder until you have checked that your data and clips are available.
+
+AI Video Maker cannot save keys
+  Check that CUTRO_AI_VIDEO_SECRET is in .env, has at least 32 characters and
+  that you restarted CutRo AI after adding it. Keep using the same secret.
+
+CutRo AI will be available to people outside this computer
+  Do not expose a personal install without sign-in and HTTPS. Follow DEPLOY.md
+  for a public server. That guide explains accounts, HTTPS, database backups
+  and how to make the server owner an admin.
+
+MORE HELP
+---------
+
+The README.md file explains app features and settings. DEPLOY.md covers a
+public Linux server. GAMING.md has extra guidance for clipping gaming streams.
